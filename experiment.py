@@ -18,9 +18,44 @@ from pathlib import Path
 
 import numpy as np
 
-from shared import GENOME_SHAPE
+from shared import GENOME_SHAPE, LIFESPAN, WORLD_SETTINGS
 
 RESULTS_DIR = Path('results')
+
+# the three conditions differ only in these two switches
+CONDITIONS = {
+    'baldwin': dict(learning=True, use_selection=True),        # GA + learning
+    'ga_only': dict(learning=False, use_selection=True),       # evolution alone
+    'no_selection': dict(learning=True, use_selection=False),  # learning + drift, no evolution
+}
+
+# shortcut: pop_size and generations are placeholders until the team agrees on a time budget
+DEFAULT_SETTINGS = dict(
+    pop_size=50,
+    generations=200,
+    lifespan=LIFESPAN,
+    tournament_size=3,   # GA settings match ga.next_generation's defaults
+    mutation_rate=0.2,
+    mutation_size=0.1,
+    elitism=2,
+)
+
+
+def make_config(condition, seed, **overrides):
+    """Return the full settings for one run, e.g. make_config('baldwin', 0, generations=3)"""
+    if condition not in CONDITIONS:
+        raise ValueError(f'unknown condition {condition!r}, choose from {list(CONDITIONS)}')
+    unknown = set(overrides) - set(DEFAULT_SETTINGS)
+    if unknown:
+        raise ValueError(f'unknown settings {sorted(unknown)}, choose from {list(DEFAULT_SETTINGS)}')
+    return {
+        'condition': condition,
+        'seed': seed,
+        **CONDITIONS[condition],
+        **DEFAULT_SETTINGS,
+        **overrides,
+        'world': dict(WORLD_SETTINGS),  # recorded so each results file says which world made it
+    }
 
 
 def results_path(condition, seed):

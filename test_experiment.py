@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from experiment import load_results, save_results
+from experiment import load_results, make_config, save_results
 from shared import GENOME_SHAPE
 
 if __name__ == '__main__':
@@ -15,7 +15,20 @@ if __name__ == '__main__':
     end = rng.normal(size=(gens, agents) + GENOME_SHAPE)
     fitness = rng.integers(-5, 5, size=(gens, agents))
     newborn = rng.integers(-5, 5, size=(gens, agents))
-    config = {'condition': 'baldwin', 'seed': 0}
+    config = make_config('baldwin', 0, generations=gens, pop_size=agents)
+
+    # each condition sets the two switches, and overrides win over defaults
+    assert make_config('ga_only', 1)['learning'] is False
+    assert make_config('no_selection', 1)['use_selection'] is False
+    assert config['generations'] == gens and config['seed'] == 0
+    for bad in (lambda: make_config('typo', 0), lambda: make_config('baldwin', 0, generatons=3)):
+        try:
+            bad()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('make_config accepted a bad condition or setting name')
+    print('Config        -> ok')
 
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'baldwin_seed0.npz'
