@@ -7,9 +7,17 @@ from shared import GENOME_SHAPE
 
 def random_population(n, spread=0.1, rng=None):
     """Making n amount of random starting genomes"""
-    # placeholder for now: return n blank (all-zero) genomes
-    return [np.zeros(GENOME_SHAPE, dtype=float) for _ in range(n)]
+    if rng is None:
+        rng = np.random.default_rng()
+    return [rng.normal(0.0, spread, size=GENOME_SHAPE) for _ in range(n)]
 
+def get_elites(population, fitness, count):
+    """Return copies of the top genomes with the highest fitness score"""
+    if count <= 0:
+        return []
+    # argsort returns the positions (index) form lowest to highest, we then reverse it, and select the first count values (being the highest)
+    best_indices = np.argsort(fitness)[::-1][:count]
+    return [population[i].copy() for i in best_indices]
 
 def next_generation(
     population, # list of genomes in the current population
