@@ -230,3 +230,123 @@ def _mean_sd(values):
     sd = float(values.std(ddof=1)) if len(values) > 1 else 0.0
     return float(values.mean()), sd
 
+
+# ---------------------------------------------------------------------------
+# Which traits get absorbed, and in what order
+# ---------------------------------------------------------------------------
+
+BALDWIN = 'Baldwin (learned then absorbed)'
+PURELY_EVOLVED = 'Purely evolved'
+LEARNED_ONLY = 'Learned only (not absorbed)'
+NO_EFFECT = 'No clear effect'
+
+
+def _first_sustained(curve, bound, hold=3):
+    """First generation where the curve is at/above bound and stays there for `hold` generations"""
+    for g in range(len(curve)):
+        window = curve[g:g + min(hold, len(curve) - g)]
+        if np.all(window >= bound):
+            return g
+    return None
+
+
+def analyze_trait_absorption(runs, min_effect=MIN_EFFECT):
+    """For each trait: is it learned early, is it in the genome late, and when did it get there"""
+    if 'ga_learning' not in runs:
+        raise ValueError('need ga_learning results to look for the Baldwin effect')
+    main = runs['ga_learning']
+    n_gen = main['fitness'].shape[1]
+    early = slice(0, min(EARLY_GENERATIONS, n_gen))
+    late = slice(n_gen - min(LATE_GENERATIONS, n_gen), n_gen)
+
+    rows = []
+    for name in TRAITS:
+        birth, eol = trait_curves(main, name)   # each (S, G)
+        learned = eol - birth                   # what one life added to the genome's weights
+
+        learned_early = _mean_sd(learned[:, early].mean(axis=1))
+        birth_early = _mean_sd(birth[:, early].mean(axis=1))
+        eol_early = _mean_sd(eol[:, early].mean(axis=1))
+        birth_late = _mean_sd(birth[:, late].mean(axis=1))
+        eol_late = _mean_sd(eol[:, late].mean(axis=1))
+
+        ga_only_late = None
+        if 'ga_only' in runs:
+            only_birth, _ = trait_curves(runs['ga_only'], name)
+            ga_only_late = _mean_sd(only_birth[:, late].mean(axis=1))
+
+        # random drift: how far the trait wanders with no selection at all
+        drift_bound = min_effect
+        control_late = None
+        if 'learning_only' in runs:
+            control_birth, _ = trait_curves(runs['learning_only'], name)
+            control_stats = summarize_seeds(control_birth)
+            drift_bound = max(min_effect, control_stats['mean'].max() + 2 * control_stats['sd'].max())
+            control_late = _mean_sd(control_birth[:, late].mean(axis=1))
+
+        is_learned = learned_early[0] >= min_effect
+        is_absorbed = birth_late[0] >= drift_bound
+
+        if is_learned and is_absorbed:
+            classification = BALDWIN
+        elif is_absorbed:
+            classification = PURELY_EVOLVED
+        elif is_learned:
+            classification = LEARNED_ONLY
+        else:
+            classification = NO_EFFECT
+
+        gen_onset = gen_half_max = innate_share = None
+        if is_absorbed:
+            birth_mean = birth.mean(axis=0)
+            gen_onset = _first_sustained(birth_mean, drift_bound)
+            above_half = np.flatnonzero(birth_mean >= 0.5 * birth_late[0])
+            gen_half_max = int(above_half[0]) if len(above_half) else None
+        if eol_late[0] > 1e-6:
+            innate_share = birth_late[0] / eol_late[0]
+
+        rows.append(dict(
+            trait=name, label=TRAIT_LABELS[name], classification=classification,
+            learned_early=learned_early[0], learned_early_sd=learned_early[1],
+            birth_early=birth_early[0], eol_early=eol_early[0],
+            birth_late=birth_late[0], birth_late_sd=birth_late[1], eol_late=eol_late[0],
+            ga_only_birth_late=None if ga_only_late is None else ga_only_late[0],
+            control_birth_late=None if control_late is None else control_late[0],
+            drift_bound=drift_bound, gen_onset=gen_onset, gen_half_max=gen_half_max,
+            innate_share=innate_share, n_seeds=birth.shape[0],
+        ))
+
+    def sort_key(row):
+        absorbed = row['classification'] in (BALDWIN, PURELY_EVOLVED)
+        group = 0 if absorbed else (1 if row['classification'] == LEARNED_ONLY else 2)
+        onset = row['gen_onset'] if row['gen_onset'] is not None else 10**6
+        half = row['gen_half_max'] if row['gen_half_max'] is not None else 10**6
+        return (group, onset, half)
+
+    return sorted(rows, key=sort_key)
+
+
+def _show(value, digits=3):
+    return '-' if value is None else (f'{value:.{digits}f}' if isinstance(value, float) else str(value))
+
+
+def format_absorption_table(rows):
+    """A plain-text table of the absorption results"""
+    header = ['Trait', 'Class', 'Learned early', 'Birth late', 'Drift bound', 'Onset gen', 'Half-max gen', 'Innate share']
+    body = [[r['label'], r['classification'], _show(r['learned_early']), _show(r['birth_late']),
+             _show(r['drift_bound']), _show(r['gen_onset']), _show(r['gen_half_max']),
+             _show(r['innate_share'], 2)] for r in rows]
+    widths = [max(len(line[i]) for line in [header] + body) for i in range(len(header))]
+    lines = ['  '.join(cell.ljust(width) for cell, width in zip(line, widths)) for line in [header] + body]
+    lines.insert(1, '  '.join('-' * width for width in widths))
+    return '\n'.join(lines)
+
+
+def save_absorption_csv(rows, out_path):
+    """Write the absorption results to a csv file"""
+    with open(out_path, 'w', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({k: ('' if v is None else v) for k, v in row.items()})
+
