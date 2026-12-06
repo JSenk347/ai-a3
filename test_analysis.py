@@ -1,11 +1,13 @@
 """Standalone tests for analysis.py, using hand-made genomes and fake results files"""
 
+import json
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
 import analysis
+import experiment
 import fake_results
 from shared import ACTIONS, FEATURES, GENOME_SHAPE
 
@@ -79,36 +81,54 @@ def test_summarize_seeds():
 
 
 def test_loader_reorders(tmp):
-    """A file saved with a different row and column order should be lined up with shared.py"""
-    data = fake_results.make_seed_file('ga_learning', seed=3, generations=3, pop_size=4)
+    """A file saved by experiment.py or with permuted axes should load in shared.py order"""
+    data = fake_results.make_seed_file('baldwin', seed=3, generations=3, pop_size=4)
+    normal_path = tmp / 'baldwin_seed3_normal.npz'
+    experiment.save_results(normal_path, **data)
+
+    loaded_normal = analysis.load_seed_file(normal_path)
+    assert np.allclose(loaded_normal['birth'], data['birth_weights'])
+    assert np.allclose(loaded_normal['final'], data['end_weights'])
+    assert loaded_normal['seed'] == 3
+    assert loaded_normal['condition'] == 'baldwin'
+
     action_order = [2, 0, 3, 1]
     feature_order = list(np.random.default_rng(0).permutation(len(FEATURES)))
+    scrambled_path = tmp / 'baldwin_seed3.npz'
+    np.savez_compressed(
+        scrambled_path,
+        birth_weights=data['birth_weights'][..., action_order, :][..., feature_order],
+        end_weights=data['end_weights'][..., action_order, :][..., feature_order],
+        fitness=data['fitness'],
+        newborn=data['newborn'],
+        world_seeds=data['world_seeds'],
+        actions=np.array([ACTIONS[i] for i in action_order]),
+        features=np.array([FEATURES[i] for i in feature_order]),
+        config=json.dumps(data['config']),
+    )
 
-    scrambled = dict(data)
-    for key in ['birth_weights', 'final_weights']:
-        scrambled[key] = data[key][..., action_order, :][..., feature_order]
-    scrambled['actions'] = np.array([ACTIONS[i] for i in action_order])
-    scrambled['features'] = np.array([FEATURES[i] for i in feature_order])
-
-    path = tmp / 'ga_learning_seed3.npz'
-    np.savez_compressed(path, **scrambled)
-
-    loaded = analysis.load_seed_file(path)
+    loaded = analysis.load_seed_file(scrambled_path)
     assert np.allclose(loaded['birth'], data['birth_weights'])
-    assert np.allclose(loaded['final'], data['final_weights'])
-    assert loaded['seed'] == 3
-    assert loaded['condition'] == 'ga_learning'
+    assert np.allclose(loaded['final'], data['end_weights'])
 
-    broken = dict(data)
-    broken['features'] = np.array(['nonsense'] * len(FEATURES))
-    bad_path = tmp / 'ga_learning_seed4.npz'
-    np.savez_compressed(bad_path, **broken)
+    bad_path = tmp / 'baldwin_seed4.npz'
+    np.savez_compressed(
+        bad_path,
+        birth_weights=data['birth_weights'],
+        end_weights=data['end_weights'],
+        fitness=data['fitness'],
+        newborn=data['newborn'],
+        world_seeds=data['world_seeds'],
+        actions=np.array(ACTIONS),
+        features=np.array(['nonsense'] * len(FEATURES)),
+        config=json.dumps(data['config']),
+    )
     try:
         analysis.load_seed_file(bad_path)
         raise AssertionError('unknown feature names should raise ValueError')
     except ValueError:
         pass
-    print('Loader        -> permuted rows and columns are lined up, bad names are rejected')
+    print('Loader        -> experiment.py files and permuted axes load cleanly, bad names rejected')
 
 
 def test_smoke_one_seed():
@@ -135,6 +155,9 @@ def test_full_synthetic_run():
         figures = Path(folder) / 'figures'
         fake_results.generate_fake_results(results, n_seeds=5, generations=40, pop_size=20)
         _, rows = analysis.make_all_outputs(results, figures, verbose=False)
+
+        sweep = analysis.load_lifespan_sweep(results)
+        assert list(sweep) == [100, 300, 600], list(sweep)
 
         by_trait = {row['trait']: row for row in rows}
         assert by_trait['hazard_avoidance']['classification'] == analysis.BALDWIN
@@ -163,7 +186,7 @@ def test_full_synthetic_run():
         table = analysis.format_absorption_table(rows)
         assert 'Hazard avoidance' in table
         assert analysis.BALDWIN in table
-    print('Full run      -> traits labelled and ordered as built, all figures written')
+    print('Full run      -> traits labelled and ordered as built, sweep [100, 300, 600] and all figures written')
 
 
 if __name__ == '__main__':

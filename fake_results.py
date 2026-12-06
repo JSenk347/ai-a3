@@ -1,4 +1,4 @@
-"""Makes FAKE results files in the agreed format, so analysis.py can be tested before the real runs exist
+"""Makes FAKE results files using experiment.save_results(), so analysis.py can be tested before real runs exist
 
 Nothing here comes from the real agent or GA. The numbers are made up so that each kind of trait
 shows up once, which lets us check that analysis.py labels them correctly.
@@ -6,17 +6,17 @@ Do not use these files for the abstract, and do not commit the folder this write
 """
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
 
-from shared import ACTIONS, FEATURES, GENOME_SHAPE, LIFESPAN, WORLD_SETTINGS
+import experiment
+from shared import ACTIONS, FEATURES, GENOME_SHAPE, LIFESPAN
 
-CONDITIONS = ['ga_learning', 'ga_only', 'learning_only']
+CONDITIONS = ['baldwin', 'ga_only', 'no_selection']
 TRAIT_NAMES = ['hazard_avoidance', 'goal_attraction', 'down_right_bias', 'wall_avoidance', 'wall_following']
 JITTERED_TRAITS = ['hazard_avoidance', 'goal_attraction', 'down_right_bias']
-SWEEP_LIFESPANS = [100, 300, 600]
+EXTRA_SWEEP_LIFESPANS = [100, 600]
 GA_ONLY_DELAY = 4
 
 
@@ -63,7 +63,7 @@ def trait_levels(condition, generation, jitter_by_trait, lifespan=LIFESPAN):
         delay = GA_ONLY_DELAY
 
     def evolved(trait, peak, mid, width):
-        if condition == 'learning_only':
+        if condition == 'no_selection':
             return 0.0
         jitter = jitter_by_trait.get(trait, 0.0)
         return peak * sigmoid(generation, mid + delay + jitter, width)
@@ -95,7 +95,7 @@ def trait_levels(condition, generation, jitter_by_trait, lifespan=LIFESPAN):
 
 
 def make_seed_file(condition, seed, generations, pop_size, lifespan=LIFESPAN):
-    """One fake results file, as a dict of the arrays and values we save"""
+    """One fake run as a dict matching experiment.save_results() arguments"""
     rng = np.random.default_rng(1000 * seed + 7)
     life = lifespan / LIFESPAN
 
@@ -104,27 +104,27 @@ def make_seed_file(condition, seed, generations, pop_size, lifespan=LIFESPAN):
         jitter_by_trait[name] = rng.normal(0, 1.5)
 
     birth = np.zeros((generations, pop_size) + GENOME_SHAPE)
-    final = np.zeros_like(birth)
+    end = np.zeros_like(birth)
     fitness = np.zeros((generations, pop_size))
     newborn = np.zeros((generations, pop_size))
 
     for g in range(generations):
         birth_g = rng.normal(0.0, 0.1, size=(pop_size,) + GENOME_SHAPE)
         if condition == 'ga_only':
-            final_g = birth_g.copy()
+            end_g = birth_g.copy()
         else:
-            final_g = birth_g + rng.normal(0.0, 0.02, size=birth_g.shape)
+            end_g = birth_g + rng.normal(0.0, 0.02, size=birth_g.shape)
 
         levels = trait_levels(condition, g, jitter_by_trait, lifespan)
         for trait in TRAIT_NAMES:
-            birth_level, final_level = levels[trait]
+            birth_level, end_level = levels[trait]
             set_trait(birth_g, trait, birth_level)
-            set_trait(final_g, trait, final_level)
+            set_trait(end_g, trait, end_level)
 
         birth[g] = birth_g
-        final[g] = final_g
+        end[g] = end_g
 
-        if condition == 'ga_learning':
+        if condition == 'baldwin':
             fit_mean = (3 + 19 * sigmoid(g, 14, 6)) * life
             new_mean = (0.5 + 8 * sigmoid(g, 14, 6)) * life
         elif condition == 'ga_only':
@@ -137,51 +137,44 @@ def make_seed_file(condition, seed, generations, pop_size, lifespan=LIFESPAN):
         fitness[g] = fit_mean + rng.normal(0, 1.5, size=pop_size)
         newborn[g] = new_mean + rng.normal(0, 0.8, size=pop_size)
 
-    config = dict(WORLD_SETTINGS)
-    config.update({
-        'lifespan': lifespan,
-        'alpha': 0.05,
-        'gamma': 0.9,
-        'epsilon': 0.1,
-        'population_size': pop_size,
-        'generations': generations,
-        'mutation_size': 0.1,
-        'tournament_size': 3,
-        'fake_data': True,
-    })
+    config = experiment.make_config(
+        condition,
+        seed,
+        generations=generations,
+        pop_size=pop_size,
+        lifespan=lifespan,
+    )
+    world_seeds = np.arange(generations, dtype=np.int64)
 
     return {
         'birth_weights': birth,
-        'final_weights': final,
+        'end_weights': end,
         'fitness': fitness,
-        'newborn_score': newborn,
-        'condition': np.array(condition),
-        'seed': np.array(seed),
-        'actions': np.array(ACTIONS),
-        'features': np.array(FEATURES),
-        'config': np.array(json.dumps(config)),
+        'newborn': newborn,
+        'world_seeds': world_seeds,
+        'config': config,
     }
 
 
 def generate_fake_results(out_dir, n_seeds=10, generations=40, pop_size=30, include_sweep=True, base_seed=0):
-    """Write a full fake set of results files into out_dir, and return the paths"""
+    """Write a full fake set of results files into out_dir via experiment.save_results()"""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = []
 
     for condition in CONDITIONS:
         for seed in range(base_seed, base_seed + n_seeds):
-            path = out_dir / f'{condition}_seed{seed}.npz'
-            data = make_seed_file(condition, seed, generations, pop_size)
-            np.savez_compressed(path, **data)
+            path = out_dir / experiment.results_path(condition, seed, LIFESPAN).name
+            data = make_seed_file(condition, seed, generations, pop_size, LIFESPAN)
+            experiment.save_results(path, **data)
             paths.append(path)
 
     if include_sweep:
-        for lifespan in SWEEP_LIFESPANS:
+        for lifespan in EXTRA_SWEEP_LIFESPANS:
             for seed in range(base_seed, base_seed + n_seeds):
-                path = out_dir / f'ga_learning_life{lifespan}_seed{seed}.npz'
-                data = make_seed_file('ga_learning', seed, generations, pop_size, lifespan)
-                np.savez_compressed(path, **data)
+                path = out_dir / experiment.results_path('baldwin', seed, lifespan).name
+                data = make_seed_file('baldwin', seed, generations, pop_size, lifespan)
+                experiment.save_results(path, **data)
                 paths.append(path)
 
     return paths

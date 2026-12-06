@@ -652,7 +652,7 @@ def plot_all_traits(runs, summary_rows, out_path, band='sd'):
 
     for ax, row in zip(panels, summary_rows):
         name = row['trait']
-        birth, eol = trait_curves(runs['ga_learning'], name)
+        birth, eol = trait_curves(runs['baldwin'], name)
         _line(ax, summarize_seeds(birth, band), BIRTH_COLOR, 'GA + learning: birth')
         _line(ax, summarize_seeds(eol, band), END_OF_LIFE_COLOR, 'GA + learning: end of life', linestyle='--')
 
