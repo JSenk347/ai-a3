@@ -38,4 +38,4 @@ def state_to_vector(state):
 
 def weight(genome, action, feature):
     """Return one weight by name, e.g. weight(g, 'right', 'hazard_right')"""
-    return genome[ACTIONS.index(action), FEATURES.index(feature)]
+    return genome[..., ACTIONS.index(action), FEATURES.index(feature)]
