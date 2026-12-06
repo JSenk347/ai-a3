@@ -19,6 +19,27 @@ def get_elites(population, fitness, count):
     best_indices = np.argsort(fitness)[::-1][:count]
     return [population[i].copy() for i in best_indices]
 
+def select_parent(population, fitness, tournament_size=3, use_selection=True, rng=None):
+    """Picking one parent from the population using tournament selection or completely at random if selection is off"""
+    if rng is None:
+        rng = np.random.default_rng()
+
+    # no-selection mode: ignore fitness and pick any genome at random
+    if not use_selection:
+        pick = rng.integers(len(population))
+        return population[pick]
+
+    # grab a small random group and pick the one with the highest score
+    group_size = min(tournament_size, len(population))
+    # replace=False ensures we don't pick the same genome twice
+    candidates = rng.choice(len(population), size=group_size, replace=False)
+
+    best = candidates[0]
+    for i in candidates[1:]:
+        if fitness[i] > fitness[best]:
+            best = i
+    return population[best]
+
 def next_generation(
     population, # list of genomes in the current population
     fitness, # list of fitness scores for each genome in the population
