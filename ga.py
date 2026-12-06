@@ -40,6 +40,28 @@ def select_parent(population, fitness, tournament_size=3, use_selection=True, rn
             best = i
     return population[best]
 
+
+def crossover(parent1, parent2, rng=None):
+    """Mixing two parent genomes by flipping a 50/50 coin for each weight"""
+    if rng is None:
+        rng = np.random.default_rng()
+    # we create a boolean array of the same shape as the genome, where each value is True with 50% probability. 
+    # Then we use np.where to select values from parent1 where the boolean is True, 
+    # and from parent2 where it is False.
+    from_parent1 = rng.random(parent1.shape) < 0.5
+    return np.where(from_parent1, parent1, parent2)
+
+def mutate(genome, mutation_rate=0.2, mutation_size=0.1, rng=None):
+    """Adding small random bell-curve nudges to some of the weights"""
+    if rng is None:
+        rng = np.random.default_rng()
+    child = genome.copy()
+    # roll a number for each weight, if it is less than mutation_rate, we will nudge that weight
+    to_mutate = rng.random(child.shape) < mutation_rate
+    nudges = rng.normal(0.0, mutation_size, size=child.shape)
+    child[to_mutate] += nudges[to_mutate] # boolean indexing allows us to only add the nudges to the weights that were selected for mutation
+    return child
+
 def next_generation(
     population, # list of genomes in the current population
     fitness, # list of fitness scores for each genome in the population
@@ -51,5 +73,21 @@ def next_generation(
     rng=None,
 ):
     """Breeding the next gen of genomes based on fitness"""
-    # placeholder for now: return copies of the population unchanged
-    return [genome.copy() for genome in population] # returning copies to prevent accidental mutation of the og population
+    if rng is None:
+        rng = np.random.default_rng()
+
+    # only carry elites over when selection is on, otherwise the control would still evolve
+    if use_selection:
+        next_pop = get_elites(population, fitness, min(elitism, len(population)))
+    else:
+        next_pop = []
+
+    # fill the rest of the new generation with children
+    while len(next_pop) < len(population):
+        parent1 = select_parent(population, fitness, tournament_size, use_selection, rng)
+        parent2 = select_parent(population, fitness, tournament_size, use_selection, rng)
+        child = crossover(parent1, parent2, rng)
+        child = mutate(child, mutation_rate, mutation_size, rng)
+        next_pop.append(child)
+
+    return next_pop
