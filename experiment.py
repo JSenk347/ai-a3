@@ -172,3 +172,16 @@ def run(config):
     path = results_path(config['condition'], config['seed'], config['lifespan'])
     save_results(path, birth_weights, end_weights, fitness, newborn, world_seeds, config)
     return path
+
+
+def run_jobs(jobs):
+    """Run each (condition, seed) with the default settings, skipping runs already saved,
+    so a crashed or interrupted batch can be restarted without redoing finished runs"""
+    for condition, seed in jobs:
+        config = make_config(condition, seed)
+        path = results_path(condition, seed, config['lifespan'])
+        if path.exists():
+            print(f'{path} already exists, skipping')
+            continue
+        run(config)
+        print(f'saved {path}')
