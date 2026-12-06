@@ -66,7 +66,7 @@ def plot_sweep(on, off):
     plt.xscale('log')
     plt.xlabel('lifespan (steps)')
     plt.ylabel('reward per 100 steps')
-    plt.legend()
+    plt.legend(loc=(0.5, 0.6))
     plt.savefig('lifespan_sweep.png', dpi=150)
 
 if __name__ == '__main__':
