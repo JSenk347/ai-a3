@@ -18,12 +18,14 @@ so shared.weight(results['birth_weights'], 'right', 'hazard_right') gives a
 """
 
 import json
+import random
 from pathlib import Path
 
 import numpy as np
 
 import agent
-from shared import ACTIONS, FEATURES, GENOME_SHAPE, LIFESPAN, WORLD_SETTINGS
+import ga
+from shared import ACTIONS, FEATURES, GENOME_SHAPE, LIFESPAN, WORLD_SETTINGS, make_world
 
 RESULTS_DIR = Path('results')
 
@@ -34,10 +36,10 @@ CONDITIONS = {
     'no_selection': dict(learning=True, use_selection=False),  # learning + drift, no evolution
 }
 
-# shortcut: pop_size and generations are placeholders until the team agrees on a time budget
+# sized for the deadline: about 1 min per baldwin run, about 30 min for all 30 runs on one laptop
 DEFAULT_SETTINGS = dict(
-    pop_size=50,
-    generations=200,
+    pop_size=25,
+    generations=100,
     lifespan=LIFESPAN,
     tournament_size=3,   # GA settings match ga.next_generation's defaults
     mutation_rate=0.2,
@@ -115,3 +117,58 @@ def load_results(path):
         results = {key: data[key] for key in data.files}
     results['config'] = json.loads(results['config'].item())
     return results
+
+
+def world_seed(seed, generation):
+    """Seed for the maps of one generation: every agent in it faces the same worlds,
+    and the same seed gives the same worlds in every condition"""
+    return seed * 100_000 + generation
+
+
+def live_once(genome, learning, config, generation_seed, index):
+    """Run one life in the generation's worlds; return the agent after its life and its total reward"""
+    random.seed(generation_seed)  # gridworld builds its maps with the global random
+    learner = agent.Agent(genome, learning=learning, seed=[generation_seed, index])
+    total = agent.live(learner, make_world(), config['lifespan'])
+    return learner, total
+
+
+def run(config):
+    """Evolve one population for config['generations'] and save the results; return the file path"""
+    rng = np.random.default_rng(config['seed'])
+    generations, pop_size = config['generations'], config['pop_size']
+
+    birth_weights = np.empty((generations, pop_size) + GENOME_SHAPE)
+    end_weights = np.empty_like(birth_weights)
+    fitness = np.empty((generations, pop_size))
+    newborn = np.empty_like(fitness)
+    world_seeds = [world_seed(config['seed'], g) for g in range(generations)]
+
+    population = ga.random_population(pop_size, rng=rng)
+    for g in range(generations):
+        for i, genome in enumerate(population):
+            learner, fitness[g, i] = live_once(genome, config['learning'], config, world_seeds[g], i)
+            birth_weights[g, i] = genome
+            end_weights[g, i] = learner.weights
+            if config['learning']:
+                newborn[g, i] = live_once(genome, False, config, world_seeds[g], i)[1]
+            else:
+                newborn[g, i] = fitness[g, i]  # the lifetime run already was the newborn run
+
+        # breed from birth genomes, never learned weights: passing those on would be Lamarckian
+        population = ga.next_generation(
+            population,
+            fitness[g],
+            tournament_size=config['tournament_size'],
+            mutation_rate=config['mutation_rate'],
+            mutation_size=config['mutation_size'],
+            elitism=config['elitism'],
+            use_selection=config['use_selection'],
+            rng=rng,
+        )
+        print(f"{config['condition']} seed {config['seed']} gen {g}: "
+              f"mean fitness {fitness[g].mean():.2f}, mean newborn {newborn[g].mean():.2f}")
+
+    path = results_path(config['condition'], config['seed'], config['lifespan'])
+    save_results(path, birth_weights, end_weights, fitness, newborn, world_seeds, config)
+    return path
