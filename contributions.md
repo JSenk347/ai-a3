@@ -1,0 +1,5 @@
+# Contributions
+
+## Darren
+
+I wrote `shared.py`, `agent.py` and `calibration.py`. `shared.py` holds what every file agrees on: the action order, the 13 features (12 sensors plus a bias), the 4x13 genome shape and the world settings. `agent.py` is the learner, a linear function-approximation Q-learner. Each action's Q-value is its row of weights times the sensor vector, actions are picked epsilon-greedy with random tie-breaking, and after every step only the chosen action's weights move toward the reward plus 0.9 times the best next Q-value. The genome is the starting weights and the agent learns on a copy, so learned weights never go back to the GA, which would be Lamarckian. `live()` runs one lifetime and returns the total reward, which is the fitness. The `learning` switch turns the update off for the GA-only condition and the newborn test. `calibration.py` is my experiment. It shows that a blank learner beats the same agent with learning off (-0.2 against -13.3) but stays far below hand-written instincts (16.1), that sizes 6 and 8 are too hard, and that a longer life does not close the gap. I also reviewed Mussa's `ga.py`.
