@@ -36,10 +36,10 @@ CONDITIONS = {
     'no_selection': dict(learning=True, use_selection=False),  # learning + drift, no evolution
 }
 
-# shortcut: pop_size and generations are placeholders until the team agrees on a time budget
+# sized for the deadline: about 1 min per baldwin run, about 30 min for all 30 runs on one laptop
 DEFAULT_SETTINGS = dict(
-    pop_size=50,
-    generations=200,
+    pop_size=25,
+    generations=100,
     lifespan=LIFESPAN,
     tournament_size=3,   # GA settings match ga.next_generation's defaults
     mutation_rate=0.2,
