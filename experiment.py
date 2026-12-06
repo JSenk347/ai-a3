@@ -1,11 +1,15 @@
 """Runs the evolution experiment and saves one results file per condition and seed.
 
 Results format: one .npz file per run, at results/<condition>_seed<seed>.npz
+(lifespan sweep runs: results/<condition>_life<lifespan>_seed<seed>.npz)
 
     birth_weights  (generations, agents, 4, 13)  genome each agent was born with
     end_weights    (generations, agents, 4, 13)  agent.weights at the end of its life
     fitness        (generations, agents)         total reward over its lifetime
     newborn        (generations, agents)         total reward in the same worlds with learning off
+    world_seeds    (generations,)                seed for random before each life; replays the maps
+    actions        (4,)                          row order of the weights
+    features       (13,)                         column order of the weights
     config         dict                          the settings that produced the file
 
 The last two axes of the weights follow shared.ACTIONS and shared.FEATURES,
@@ -18,7 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
-from shared import GENOME_SHAPE, LIFESPAN, WORLD_SETTINGS
+import agent
+from shared import ACTIONS, FEATURES, GENOME_SHAPE, LIFESPAN, WORLD_SETTINGS
 
 RESULTS_DIR = Path('results')
 
@@ -51,24 +56,32 @@ def make_config(condition, seed, **overrides):
     return {
         'condition': condition,
         'seed': seed,
-        **CONDITIONS[condition],
+        **CONDITIONS[condition], # ** is the dictionary unpacking operator
         **DEFAULT_SETTINGS,
         **overrides,
         'world': dict(WORLD_SETTINGS),  # recorded so each results file says which world made it
+        'agent': dict(
+            learning_rate=agent.LEARNING_RATE,
+            discount_rate=agent.DISCOUNT_RATE,
+            exploration_rate=agent.EXPLORATION_RATE,
+        ),
+        'newborn_worlds': 'same',  # newborn test replays the lifetime run's world seed
     }
 
 
-def results_path(condition, seed):
-    """Return where the results file for one condition and seed is saved"""
-    return RESULTS_DIR / f'{condition}_seed{seed}.npz'
+def results_path(condition, seed, lifespan=LIFESPAN):
+    """Return where one run's results are saved; lifespan sweep runs get _life<N> in the name"""
+    life = '' if lifespan == LIFESPAN else f'_life{lifespan}'
+    return RESULTS_DIR / f'{condition}{life}_seed{seed}.npz'
 
 
-def save_results(path, birth_weights, end_weights, fitness, newborn, config):
+def save_results(path, birth_weights, end_weights, fitness, newborn, world_seeds, config):
     """Check the arrays match the agreed format, then save them with the config"""
     birth_weights = np.asarray(birth_weights, dtype=float)
     end_weights = np.asarray(end_weights, dtype=float)
     fitness = np.asarray(fitness, dtype=float)
     newborn = np.asarray(newborn, dtype=float)
+    world_seeds = np.asarray(world_seeds, dtype=np.int64) # saved so that we can replay for demo purposes
 
     # fail here, not later in analysis.py, if the shapes are off
     if fitness.ndim != 2:
@@ -78,6 +91,8 @@ def save_results(path, birth_weights, end_weights, fitness, newborn, config):
         raise ValueError(f'weights must be {weights_shape}, got {birth_weights.shape} and {end_weights.shape}')
     if newborn.shape != fitness.shape:
         raise ValueError(f'newborn must be {fitness.shape}, got {newborn.shape}')
+    if world_seeds.shape != fitness.shape[:1]:
+        raise ValueError(f'world_seeds must be ({fitness.shape[0]},), got {world_seeds.shape}')
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -87,6 +102,9 @@ def save_results(path, birth_weights, end_weights, fitness, newborn, config):
         end_weights=end_weights,
         fitness=fitness,
         newborn=newborn,
+        world_seeds=world_seeds,
+        actions=np.array(ACTIONS),    # row order of the weights
+        features=np.array(FEATURES),  # column order of the weights
         config=json.dumps(config),  # stored as text so loading never needs pickle
     )
 
