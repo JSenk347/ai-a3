@@ -15,21 +15,21 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 
-from shared import ACTIONS, FEATURES, GENOME_SHAPE, weight
+from shared import ACTIONS, FEATURES, GENOME_SHAPE, LIFESPAN, weight
 
 
-CONDITIONS = ['ga_learning', 'ga_only', 'learning_only']
+CONDITIONS = ['baldwin', 'ga_only', 'no_selection']
 
 CONDITION_LABELS = {
-    'ga_learning': 'GA + learning',
+    'baldwin': 'GA + learning',
     'ga_only': 'GA only',
-    'learning_only': 'Learning only (no selection)',
+    'no_selection': 'Learning only (no selection)',
 }
 
 CONDITION_COLORS = {
-    'ga_learning': '#0072B2',
+    'baldwin': '#0072B2',
     'ga_only': '#E69F00',
-    'learning_only': '#009E73',
+    'no_selection': '#009E73',
 }
 BIRTH_COLOR = '#0072B2'
 END_OF_LIFE_COLOR = '#D55E00'
@@ -128,24 +128,19 @@ def _align_axis(array, saved_names, wanted_names, axis, what):
 
 
 def load_seed_file(path):
-    """Read one results file and check that it has the agreed shapes"""
+    """Read one results file saved by experiment.py and check its shapes"""
     with np.load(path, allow_pickle=False) as data:
         birth = np.array(data['birth_weights'], dtype=float)
-        final = np.array(data['final_weights'], dtype=float)
+        final = np.array(data['end_weights'], dtype=float)
         fitness = np.array(data['fitness'], dtype=float)
-        newborn = np.array(data['newborn_score'], dtype=float)
-
-        condition = ''
-        if 'condition' in data.files:
-            condition = str(data['condition'])
-
-        seed = -1
-        if 'seed' in data.files:
-            seed = int(data['seed'])
+        newborn = np.array(data['newborn'], dtype=float)
 
         config = {}
         if 'config' in data.files:
-            config = json.loads(str(data['config']))
+            config = json.loads(data['config'].item())
+
+        condition = str(config.get('condition', ''))
+        seed = int(config.get('seed', -1))
 
         saved_actions = None
         if 'actions' in data.files:
@@ -157,11 +152,11 @@ def load_seed_file(path):
 
     generations, agents = fitness.shape
     expected = (generations, agents) + GENOME_SHAPE
-    for name, array in [('birth_weights', birth), ('final_weights', final)]:
+    for name, array in [('birth_weights', birth), ('end_weights', final)]:
         if array.shape != expected:
             raise ValueError(f'{path}: {name} has shape {array.shape}, expected {expected}')
     if newborn.shape != fitness.shape:
-        raise ValueError(f'{path}: newborn_score shape {newborn.shape} != fitness shape {fitness.shape}')
+        raise ValueError(f'{path}: newborn shape {newborn.shape} != fitness shape {fitness.shape}')
 
     if saved_actions is not None:
         birth = _align_axis(birth, saved_actions, ACTIONS, axis=-2, what='actions')
@@ -222,13 +217,14 @@ def load_condition_runs(results_dir):
     return runs
 
 
-def load_lifespan_sweep(results_dir, condition='ga_learning'):
-    """Load results/<condition>_life<L>_seed<N>.npz, returns {lifespan: stacked run}"""
-    pattern = re.compile(r'^' + condition + r'_life(\d+)_seed(\d+)\.npz$')
+def load_lifespan_sweep(results_dir, condition='baldwin'):
+    """Load lifespan sweep files plus the default-lifespan run, returns {lifespan: stacked run}"""
+    sweep_pattern = re.compile(r'^' + condition + r'_life(\d+)_seed(\d+)\.npz$')
+    default_pattern = re.compile(r'^' + condition + r'_seed(\d+)\.npz$')
     found = {}
 
     for path in sorted(Path(results_dir).glob('*.npz')):
-        match = pattern.match(path.name)
+        match = sweep_pattern.match(path.name)
         if not match:
             continue
         life = int(match.group(1))
@@ -236,6 +232,22 @@ def load_lifespan_sweep(results_dir, condition='ga_learning'):
         if life not in found:
             found[life] = []
         found[life].append((seed, load_seed_file(path)))
+
+    if not found:
+        return {}
+
+    for path in sorted(Path(results_dir).glob('*.npz')):
+        match = default_pattern.match(path.name)
+        if not match:
+            continue
+        seed = int(match.group(1))
+        loaded = load_seed_file(path)
+        life = int(loaded['config'].get('lifespan', LIFESPAN))
+        if life not in found:
+            found[life] = []
+        existing_seeds = [s for s, _ in found[life]]
+        if seed not in existing_seeds:
+            found[life].append((seed, loaded))
 
     sweep = {}
     for life in sorted(found):
@@ -308,10 +320,10 @@ def _first_sustained(curve, bound, hold=3):
 
 def analyze_trait_absorption(runs, min_effect=MIN_WEIGHT_EFFECT):
     """For each trait: is it learned early, is it in the genome late, and when did it get there"""
-    if 'ga_learning' not in runs:
-        raise ValueError('need ga_learning results to look for the Baldwin effect')
+    if 'baldwin' not in runs:
+        raise ValueError('need baldwin results to look for the Baldwin effect')
 
-    main = runs['ga_learning']
+    main = runs['baldwin']
     n_gen = main['fitness'].shape[1]
     early = slice(0, min(EARLY_WINDOW, n_gen))
     late = slice(n_gen - min(LATE_WINDOW, n_gen), n_gen)
@@ -334,8 +346,8 @@ def analyze_trait_absorption(runs, min_effect=MIN_WEIGHT_EFFECT):
 
         drift_bound = min_effect
         control_birth_late = None
-        if 'learning_only' in runs:
-            control_birth, _ = trait_curves(runs['learning_only'], name)
+        if 'no_selection' in runs:
+            control_birth, _ = trait_curves(runs['no_selection'], name)
             control_stats = summarize_seeds(control_birth)
             drift_estimate = control_stats['mean'].max() + 2 * control_stats['sd'].max()
             drift_bound = max(min_effect, drift_estimate)
@@ -523,7 +535,7 @@ def plot_baldwin_trait(runs, trait_name, out_path, band='sd'):
     label = TRAIT_LABELS[trait_name]
     fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
 
-    birth, eol = trait_curves(runs['ga_learning'], trait_name)
+    birth, eol = trait_curves(runs['baldwin'], trait_name)
     _line(left, summarize_seeds(birth, band), BIRTH_COLOR, 'At birth (genome)')
     _line(left, summarize_seeds(eol, band), END_OF_LIFE_COLOR, 'End of life (after learning)', linestyle='--')
     _style(left, ylabel=f'{label} (weight units)', title='GA + learning: genome vs learned')
@@ -648,9 +660,9 @@ def plot_all_traits(runs, summary_rows, out_path, band='sd'):
             only_birth, _ = trait_curves(runs['ga_only'], name)
             _line(ax, summarize_seeds(only_birth, band), CONDITION_COLORS['ga_only'], 'GA only: birth')
 
-        if 'learning_only' in runs:
-            control_birth, _ = trait_curves(runs['learning_only'], name)
-            _line(ax, summarize_seeds(control_birth, band), CONDITION_COLORS['learning_only'], 'Learning only: birth')
+        if 'no_selection' in runs:
+            control_birth, _ = trait_curves(runs['no_selection'], name)
+            _line(ax, summarize_seeds(control_birth, band), CONDITION_COLORS['no_selection'], 'Learning only: birth')
 
         ax.axhline(0, color='black', linewidth=0.6)
         onset_text = ''
@@ -667,7 +679,7 @@ def plot_all_traits(runs, summary_rows, out_path, band='sd'):
 
     if timeline is not None:
         absorbed = [r for r in summary_rows if r['gen_onset'] is not None]
-        n_gen = runs['ga_learning']['fitness'].shape[1]
+        n_gen = runs['baldwin']['fitness'].shape[1]
 
         if absorbed:
             labelled = set()
@@ -718,8 +730,8 @@ def plot_all_traits(runs, summary_rows, out_path, band='sd'):
 def make_all_outputs(results_dir, out_dir, main_trait='hazard_avoidance', band='sd', verbose=True):
     """Load results, print the table, and write the csv and every figure that has data"""
     runs = load_condition_runs(results_dir)
-    if 'ga_learning' not in runs:
-        raise SystemExit(f'No ga_learning_seed<N>.npz files found in {results_dir}')
+    if 'baldwin' not in runs:
+        raise SystemExit(f'No baldwin_seed<N>.npz files found in {results_dir}')
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -728,7 +740,7 @@ def make_all_outputs(results_dir, out_dir, main_trait='hazard_avoidance', band='
         for condition, run in runs.items():
             n_seeds, n_gen, n_agents = run['fitness'].shape[:3]
             print(f'{condition}: {n_seeds} seeds, {n_gen} generations, {n_agents} agents')
-        config = runs['ga_learning']['configs'][0]
+        config = runs['baldwin']['configs'][0]
         if config:
             print('config:', json.dumps(config))
         print()
