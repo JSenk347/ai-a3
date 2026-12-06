@@ -1,65 +1,134 @@
-"""Standalone tests for the results format in experiment.py"""
+"""Standalone tests for experiment.py: config, results format, and tiny real runs"""
 
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
+import experiment
+import ga
 from experiment import load_results, make_config, results_path, save_results
 from shared import ACTIONS, FEATURES, GENOME_SHAPE, LIFESPAN
 
-if __name__ == '__main__':
-    rng = np.random.default_rng(0)
-    gens, agents = 3, 4
-    birth = rng.normal(size=(gens, agents) + GENOME_SHAPE)
-    end = rng.normal(size=(gens, agents) + GENOME_SHAPE)
-    fitness = rng.integers(-5, 5, size=(gens, agents))
-    newborn = rng.integers(-5, 5, size=(gens, agents))
-    world_seeds = np.arange(gens)
-    config = make_config('baldwin', 0, generations=gens, pop_size=agents)
+GENS, AGENTS = 3, 4
+TINY_RUN = dict(generations=3, pop_size=6, lifespan=50)
 
-    # each condition sets the two switches, and overrides win over defaults
+
+def fake_results(rng):
+    """Return random arrays in the results format, plus a matching config"""
+    return dict(
+        birth_weights=rng.normal(size=(GENS, AGENTS) + GENOME_SHAPE),
+        end_weights=rng.normal(size=(GENS, AGENTS) + GENOME_SHAPE),
+        fitness=rng.integers(-5, 5, size=(GENS, AGENTS)),
+        newborn=rng.integers(-5, 5, size=(GENS, AGENTS)),
+        world_seeds=np.arange(GENS),
+        config=make_config('baldwin', 0, generations=GENS, pop_size=AGENTS),
+    )
+
+
+def expect_value_error(action, message):
+    """Fail with message unless action() raises ValueError"""
+    try:
+        action()
+    except ValueError:
+        return
+    raise AssertionError(message)
+
+
+def test_config():
+    """Each condition sets its two switches, overrides win, and bad names are refused"""
+    config = make_config('baldwin', 0, generations=GENS)
     assert make_config('ga_only', 1)['learning'] is False
     assert make_config('no_selection', 1)['use_selection'] is False
-    assert config['generations'] == gens and config['seed'] == 0
-    for bad in (lambda: make_config('typo', 0), lambda: make_config('baldwin', 0, generatons=3)):
-        try:
-            bad()
-        except ValueError:
-            pass
-        else:
-            raise AssertionError('make_config accepted a bad condition or setting name')
+    assert config['generations'] == GENS and config['seed'] == 0
     assert config['newborn_worlds'] == 'same' and 'learning_rate' in config['agent']
+    expect_value_error(lambda: make_config('typo', 0), 'accepted an unknown condition')
+    expect_value_error(lambda: make_config('baldwin', 0, generatons=3), 'accepted a misspelled setting')
     print('Config        -> ok')
 
-    # only lifespan sweep runs get _life<N> in the file name
+
+def test_file_names():
+    """Only lifespan sweep runs get _life<N> in the file name"""
     assert results_path('baldwin', 0).name == 'baldwin_seed0.npz'
     assert results_path('baldwin', 0, LIFESPAN).name == 'baldwin_seed0.npz'
     assert results_path('baldwin', 0, 150).name == 'baldwin_life150_seed0.npz'
     print('File names    -> ok')
 
+
+def test_round_trip(folder):
+    """Saving then loading gives back exactly what went in"""
+    data = fake_results(np.random.default_rng(0))
+    path = folder / 'baldwin_seed0.npz'
+    save_results(path, **data)
+    results = load_results(path)
+
+    for key in ['birth_weights', 'end_weights', 'fitness', 'newborn', 'world_seeds']:
+        assert np.array_equal(results[key], data[key]), f'{key} changed on the way through'
+    assert results['actions'].tolist() == ACTIONS
+    assert results['features'].tolist() == FEATURES
+    assert results['config'] == data['config']
+    print('Round trip    -> ok')
+
+
+def test_bad_shape_refused(folder):
+    """Weights of the wrong shape are refused instead of saved"""
+    data = fake_results(np.random.default_rng(0))
+    data['birth_weights'] = data['birth_weights'][:, :, :2]
+    expect_value_error(lambda: save_results(folder / 'bad.npz', **data), 'saved weights of the wrong shape')
+    print('Bad shape     -> refused')
+
+
+def tiny_runs():
+    """Run every condition briefly and return {condition: loaded results}"""
+    runs = {}
+    for condition in experiment.CONDITIONS:
+        runs[condition] = load_results(experiment.run(make_config(condition, 0, **TINY_RUN)))
+        assert runs[condition]['fitness'].shape == (TINY_RUN['generations'], TINY_RUN['pop_size'])
+    return runs
+
+
+def test_learning_switch(runs):
+    """Learning changes weights; with learning off, end equals birth and newborn equals fitness"""
+    baldwin, ga_only = runs['baldwin'], runs['ga_only']
+    assert not np.array_equal(baldwin['end_weights'], baldwin['birth_weights'])
+    assert np.array_equal(ga_only['end_weights'], ga_only['birth_weights'])
+    assert np.array_equal(ga_only['newborn'], ga_only['fitness'])
+    print('Learning on/off -> ok')
+
+
+def test_elites_are_birth_genomes(runs):
+    """Elites carry over as birth genomes, never learned weights (no Lamarckian inheritance)"""
+    run = runs['baldwin']
+    next_gen = run['birth_weights'][1]
+    elites = ga.get_elites(list(run['birth_weights'][0]), run['fitness'][0], 2)  # same tie-break as the GA
+    for elite in elites:
+        assert any(np.array_equal(elite, child) for child in next_gen), 'an elite went missing'
+    for learned in run['end_weights'][0]:
+        assert not any(np.array_equal(learned, child) for child in next_gen), 'learned weights were inherited'
+    print('Elites        -> ok')
+
+
+def test_reproducible(runs):
+    """The same config gives the same results"""
+    again = load_results(experiment.run(make_config('baldwin', 0, **TINY_RUN)))
+    assert np.array_equal(again['fitness'], runs['baldwin']['fitness'])
+    assert np.array_equal(again['end_weights'], runs['baldwin']['end_weights'])
+    print('Reproducible  -> ok')
+
+
+if __name__ == '__main__':
+    test_config()
+    test_file_names()
+
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / 'baldwin_seed0.npz'
+        folder = Path(tmp)
+        test_round_trip(folder)
+        test_bad_shape_refused(folder)
 
-        # saving then loading should give back exactly what went in
-        save_results(path, birth, end, fitness, newborn, world_seeds, config)
-        results = load_results(path)
-        assert np.array_equal(results['birth_weights'], birth)
-        assert np.array_equal(results['end_weights'], end)
-        assert np.array_equal(results['fitness'], fitness)
-        assert np.array_equal(results['newborn'], newborn)
-        assert np.array_equal(results['world_seeds'], world_seeds)
-        assert results['actions'].tolist() == ACTIONS
-        assert results['features'].tolist() == FEATURES
-        assert results['config'] == config
-        print('Round trip    -> ok')
-
-        # a wrong shape should be refused instead of saved
-        try:
-            save_results(path, birth[:, :, :2], end, fitness, newborn, world_seeds, config)
-        except ValueError:
-            print('Bad shape     -> refused')
-        else:
-            raise AssertionError('save_results accepted weights of the wrong shape')
+        experiment.RESULTS_DIR = folder  # keep tiny runs out of the real results folder
+        runs = tiny_runs()
+        test_learning_switch(runs)
+        test_elites_are_birth_genomes(runs)
+        test_reproducible(runs)
 
     print('All experiment tests passed!')
