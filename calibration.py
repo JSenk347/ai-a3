@@ -58,7 +58,19 @@ def lifespan_sweep():
         print(f'lifespan {lifespan}: on {with_learning:.2f}, off {without_learning:.2f}')
     return on, off
 
+def plot_sweep(on, off):
+    ceiling = reward_per_100_steps(instinct_genome(), False, LIFESPAN)
+    plt.plot(LIFESPANS, on, marker='o', label='blank agent, learning on')
+    plt.plot(LIFESPANS, off, marker='o', label='blank agent, learning off')
+    plt.axhline(ceiling, linestyle='--', color='gray', label='hand-made instincts')
+    plt.xscale('log')
+    plt.xlabel('lifespan (steps)')
+    plt.ylabel('reward per 100 steps')
+    plt.legend()
+    plt.savefig('lifespan_sweep.png', dpi=150)
+
 if __name__ == '__main__':
     reference_points()
     difficulty_check()
-    lifespan_sweep()
+    on, off = lifespan_sweep()
+    plot_sweep(on, off)
