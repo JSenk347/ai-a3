@@ -43,6 +43,22 @@ def difficulty_check():
             reward = average_reward(blank, learning=True, settings=settings)
             print(f'size {size}, hazard {hazard}: {reward:.2f}')
 
+def reward_per_100_steps(genome, learning, lifespan):
+    return 100 * average_reward(genome, learning, lifespan) / lifespan
+
+def lifespan_sweep():
+    blank = np.zeros(GENOME_SHAPE)
+    on, off = [], []
+    for lifespan in LIFESPANS:
+        with_learning = reward_per_100_steps(blank, True, lifespan)
+        without_learning = reward_per_100_steps(blank, False, lifespan)
+
+        on.append(with_learning)
+        off.append(without_learning)
+        print(f'lifespan {lifespan}: on {with_learning:.2f}, off {without_learning:.2f}')
+    return on, off
+
 if __name__ == '__main__':
     reference_points()
     difficulty_check()
+    lifespan_sweep()
