@@ -116,9 +116,28 @@ def test_reproducible(runs):
     print('Reproducible  -> ok')
 
 
+def test_run_scripts_cover_every_run():
+    """The four run scripts together run each condition x seed 0-9 exactly once"""
+    import run_darren, run_jordan, run_joseph, run_mussa
+    jobs = run_darren.JOBS + run_jordan.JOBS + run_joseph.JOBS + run_mussa.JOBS
+    expected = [(condition, seed) for condition in experiment.CONDITIONS for seed in range(10)]
+    assert sorted(jobs) == sorted(expected), 'a run is missing or assigned twice'
+    print('Run scripts   -> ok')
+
+
+def test_run_jobs_skips_finished(folder):
+    """run_jobs leaves an existing results file alone instead of redoing the run"""
+    path = experiment.results_path('baldwin', 99)
+    path.write_text('already done')
+    experiment.run_jobs([('baldwin', 99)])
+    assert path.read_text() == 'already done'
+    print('Skip finished -> ok')
+
+
 if __name__ == '__main__':
     test_config()
     test_file_names()
+    test_run_scripts_cover_every_run()
 
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -130,5 +149,6 @@ if __name__ == '__main__':
         test_learning_switch(runs)
         test_elites_are_birth_genomes(runs)
         test_reproducible(runs)
+        test_run_jobs_skips_finished(folder)
 
     print('All experiment tests passed!')
