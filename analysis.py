@@ -34,6 +34,8 @@ CONDITION_COLORS = {
 BIRTH_COLOR = '#0072B2'
 END_OF_LIFE_COLOR = '#D55E00'
 
+# FROZEN before the 50 agents x 200 generations runs: do not tune these to the new results.
+# They (and the sem-based drift bound in analyze_trait_absorption) were set on the 25 x 100 pilot in results_100gen/.
 EARLY_WINDOW = 3
 LATE_WINDOW = 10
 MIN_LEARN_EFFECT = 0.015
