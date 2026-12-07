@@ -35,7 +35,8 @@ BIRTH_COLOR = '#0072B2'
 END_OF_LIFE_COLOR = '#D55E00'
 
 EARLY_WINDOW = 3
-LATE_WINDOW = 5
+LATE_WINDOW = 10
+MIN_LEARN_EFFECT = 0.015
 MIN_WEIGHT_EFFECT = 0.08
 REACHABLE_GOAL_DIRECTIONS = ('right', 'down')
 
@@ -318,7 +319,7 @@ def _first_sustained(curve, bound, hold=3):
     return None
 
 
-def analyze_trait_absorption(runs, min_effect=MIN_WEIGHT_EFFECT):
+def analyze_trait_absorption(runs, min_effect=MIN_WEIGHT_EFFECT, min_learn=MIN_LEARN_EFFECT):
     """For each trait: is it learned early, is it in the genome late, and when did it get there"""
     if 'baldwin' not in runs:
         raise ValueError('need baldwin results to look for the Baldwin effect')
@@ -349,11 +350,11 @@ def analyze_trait_absorption(runs, min_effect=MIN_WEIGHT_EFFECT):
         if 'no_selection' in runs:
             control_birth, _ = trait_curves(runs['no_selection'], name)
             control_stats = summarize_seeds(control_birth)
-            drift_estimate = control_stats['mean'].max() + 2 * control_stats['sd'].max()
+            drift_estimate = control_stats['mean'].max() + 2 * control_stats['sem'].max()
             drift_bound = max(min_effect, drift_estimate)
             control_birth_late, _ = _mean_sd(control_birth[:, late].mean(axis=1))
 
-        is_learned = learned_early_mean >= min_effect
+        is_learned = learned_early_mean >= min_learn
         is_absorbed = birth_late_mean >= drift_bound
 
         if is_learned and is_absorbed:
