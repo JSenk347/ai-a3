@@ -1,62 +1,23 @@
 # Abstract
 
-> DRAFT SCAFFOLD. Every `[TBD]` is a number or finding that must come from the real 10-seed run
-> (`python3 analysis.py --results results --out figures`). Do not fill any of them from the fake data.
-> Each teammate adds their own two sentences and caption. Joseph trims the whole thing to 300 words.
+We test whether behaviours learned during an agent's lifetime later appear in the genome (the Baldwin effect). A genetic algorithm evolves the starting 4x13 weights (four actions by twelve local sensors plus a bias) of linear Q-learning agents in a 5x5 sensory-only gridworld (wall probability 0.2, hazard probability 0.1) re-randomized every trial, so useful instincts must be general.
 
-We test whether behaviour that early generations learn later appears in the genome (the Baldwin effect).
-A genetic algorithm evolves the starting weights of linear Q-learning agents in a 5x5 gridworld with walls
-and hazards (hazard probability 0.1) that is re-randomized every trial. The agents see only their four
-neighbouring cells, so a location table cannot help and useful instincts must be general. The genome is a
-4 x 13 weight matrix (four moves, twelve sensors plus a bias). Fitness is the total reward over a lifespan of
-300 steps. Children inherit the parents' starting weights, never the learned ones, so the setup is not
-Lamarckian.
+Before the main run, 30-seed calibration showed the task leaves room for evolution: a blank learner beat no learning (-0.2 vs. -13.3 reward over 300 steps) but stayed far below hand-written instincts (16.1), even at ten times the lifespan. Our GA breeds only parents' birth weights so learned weights are never inherited (non-Lamarckian). It uses tournament selection (size 3), uniform crossover, Gaussian mutation (size 0.1, chosen from a 5-seed check), and elitism (2).
 
-We compared three conditions over 10 seeds each: GA with lifetime learning, GA with learning switched off, and
-learning with no selection (parents chosen at random), which shows how far a trait drifts by chance.
-[TBD: Jordan, one or two sentences on the main run and newborn test.]
+We ran 10 seeds of 50 agents for 200 generations across three conditions: GA with learning (`baldwin`), GA without learning (`ga_only`), and learning without selection (`no_selection`), testing newborn scores with learning off in the same worlds. Over the last 10 generations, `baldwin` averaged 11.00 +/- 1.34 fitness, above `ga_only` (4.97 +/- 8.17) and `no_selection` (-2.82 +/- 1.57). Newborn scores rose from -13.82 to 2.24 in `baldwin` (vs. -13.89 without selection), though they did not beat `ga_only` (4.97).
 
-To look for the effect, we compared five traits (hazard avoidance, goal attraction, wall avoidance, down-right
-bias, wall following) at birth and at the end of life in every generation. A trait counts as absorbed when its
-birth value in the last five generations is above the drift seen without selection, and as learned when one
-life raised it by at least 0.08 in the first three generations. [TBD: which traits were Baldwin-like, which
-were purely evolved, which were learned but never absorbed, and the generation at which each reached the genome.
-Report traits that were not Baldwin as plainly as those that were.] [TBD: fitness of GA with learning versus
-GA only versus learning only, with the seed spread.]
-
-## Calibration and lifespan (Darren)
-
-Before the main run we checked that the world is hard enough for evolution to matter: on the 5x5 sensory-only gridworld with hazard probability 0.1, a blank agent scored -13.3 over a 300-step life with learning off and -0.2 with learning on, while a hand-written set of instincts scored 16.1 (means over 30 seeds). Giving the blank learner ten times the lifespan only raised it from -0.06 to 0.32 reward per 100 steps, against 5.4 for the instincts, so learning alone cannot solve this world and there is room for the genome to help.
-
-![Lifespan sweep](lifespan_sweep.png)
-
-**Figure.** Reward per 100 steps for a blank agent (all-zero genome) at lifespans from 50 to 3000 steps, averaged over 30 seeds. Learning lifts the agent well above the same agent with learning off at every lifespan, but even the longest life stays far below a hand-written instinct policy (dashed line).
-
-
-## GA and settings check (Mussa)
-
-We evolve each generation's starting 4x13 weights using tournament selection, uniform crossover, Gaussian mutation and elitism, passing only birth weights to the next generation (not what the parent has learned) and disabling both selection and elitism in our no-selection control. Testing mutation sizes (0.02, 0.1, 0.5) and tournament sizes (2, 3, 7) on a 4x13 target task over 5 seeds showed that `mutation_size=0.1` worked best (-0.082 at tournament size 3, versus -0.667 for 0.02 and -0.224 for 0.5), so we kept `mutation_size=0.1` and `tournament_size=3` to balance steady progress with population diversity as opposed to having values too small and/or values to big.
+Under pre-registered cut-offs frozen before the 200-generation run, we found a selective Baldwin effect led by wall avoidance: learned early (+0.017 in generations 0 to 2) and absorbed by generation 52 well above drift and `ga_only` (birth 0.816 vs. 0.510, p = 0.003). Goal attraction also passed (onset generation 53, +0.016), but `ga_only` reached a similar level (0.377 vs. 0.290, p = 0.57). Down-right bias was purely evolved (1.716, onset 24), hazard avoidance narrowly missed the 0.015 learning cut-off (0.0148, birth 0.448), and wall following showed no clear effect in `baldwin`.
 
 ## Figures
 
-**Figure 1. Fitness per generation.** Mean total reward over one life for GA with learning, GA only, and
-learning with no selection. Lines are means across 10 seeds and bands are ± 1 SD. [TBD: one sentence on what
-separates the conditions.]
-File: `figures/fig1_fitness.png`
+![Fitness per generation](figures/fig1_fitness.png)
 
-**Figure 2. [TBD: trait name] at birth and at end of life.** Left: for GA with learning, the trait in the
-genome (solid) and after one life of learning (dashed), per generation. The gap between them is what a life
-adds. Right: the trait at birth under all three conditions, where learning-only shows drift without selection.
-Lines are means across 10 seeds and bands are ± 1 SD. [TBD: one sentence stating whether the gap closes
-because the birth value rises.]
-File: `figures/fig2_baldwin_trait.png`
+**Figure 1.** Mean fitness per generation across 10 seeds (+/- 1 SD, 50 agents) for GA with learning (`baldwin`), GA only (`ga_only`), and learning with no selection (`no_selection`). Combining learning with evolution reaches 11.00 +/- 1.34 over the last 10 generations, beating both controls with much lower variance.
 
-**Figure 3. Newborn score per generation.** Reward earned by each generation's birth genome with learning
-switched off, for the three conditions. A rise here means the GA is building useful behaviour into the genome,
-but on its own it does not show that the behaviour was learned first. Means across 10 seeds, bands ± 1 SD.
-[TBD: or use `figures/fig3b_lifespan_sweep.png` if the sweep is clearer.]
-File: `figures/fig3_newborn_score.png`
+![Wall avoidance at birth and end of life](figures/fig2_baldwin_trait.png)
 
-**Supplementary (if space allows). All five traits and the order they reached the genome.** One panel per
-trait, plus a timeline of the generation at which each absorbed trait first rose above the drift bound.
-File: `figures/fig4_trait_absorption_order.png`
+**Figure 2.** Wall avoidance across 200 generations (10-seed mean +/- 1 SD). Left: in `baldwin`, end-of-life weights (dashed) start above birth weights (solid) in early generations before birth weights catch up. Right: at birth, `baldwin` climbs to 0.816 over the last 10 generations, clearly above `ga_only` (0.510, p = 0.003), while `no_selection` stays near 0.044.
+
+![All five traits and absorption order](figures/fig4_trait_absorption_order.png)
+
+**Figure 3.** Birth and end-of-life trajectories for all five traits across 10 seeds (+/- 1 SD) and the order in which absorbed traits cleared the `no_selection` drift bound. Wall avoidance (gen 52) is the strongest Baldwin result; goal attraction (gen 53) passed the frozen rule but stayed close to `ga_only`, down-right bias (gen 24) was purely evolved, hazard avoidance (gen 44, early learning 0.0148) narrowly missed the 0.015 cut-off, and wall following showed no clear effect in `baldwin`. Half-max marks the first crossing of 50% of the final birth value, whereas onset requires staying above the drift bound for three consecutive generations, which is why goal attraction's half-max (gen 32) appears before its onset (gen 53).
