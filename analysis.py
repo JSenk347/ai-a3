@@ -220,8 +220,9 @@ def load_condition_runs(results_dir):
     return runs
 
 
-def load_lifespan_sweep(results_dir, condition='baldwin'):
-    """Load lifespan sweep files plus the default-lifespan run, returns {lifespan: stacked run}"""
+def load_lifespan_sweep(results_dir, condition='baldwin', default_dir=None):
+    """Load lifespan sweep files plus the default-lifespan run (from default_dir if given,
+    else results_dir), returns {lifespan: stacked run}"""
     sweep_pattern = re.compile(r'^' + condition + r'_life(\d+)_seed(\d+)\.npz$')
     default_pattern = re.compile(r'^' + condition + r'_seed(\d+)\.npz$')
     found = {}
@@ -239,7 +240,7 @@ def load_lifespan_sweep(results_dir, condition='baldwin'):
     if not found:
         return {}
 
-    for path in sorted(Path(results_dir).glob('*.npz')):
+    for path in sorted(Path(default_dir or results_dir).glob('*.npz')):
         match = default_pattern.match(path.name)
         if not match:
             continue
@@ -768,8 +769,8 @@ def make_all_outputs(results_dir, out_dir, main_trait='hazard_avoidance', band='
 
 def main():
     parser = argparse.ArgumentParser(description='Trait measures and figures for A3')
-    parser.add_argument('--results', default='results', help='folder with the .npz files')
-    parser.add_argument('--out', default='figures', help='folder for figures and the csv')
+    parser.add_argument('--results', default='results/main_50x200', help='folder with the .npz files')
+    parser.add_argument('--out', default='figures/main_50x200', help='folder for figures and the csv')
     parser.add_argument('--main-trait', default='hazard_avoidance', choices=list(TRAITS))
     parser.add_argument('--band', default='sd', choices=['sd', 'sem'], help='what the shaded bands show')
     args = parser.parse_args()

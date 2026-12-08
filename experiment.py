@@ -1,7 +1,7 @@
 """Runs the evolution experiment and saves one results file per condition and seed.
 
-Results format: one .npz file per run, at results/<condition>_seed<seed>.npz
-(lifespan sweep runs: results/<condition>_life<lifespan>_seed<seed>.npz)
+Results format: one .npz file per run, at results/main_50x200/<condition>_seed<seed>.npz
+(lifespan sweep runs: results/lifespan_sweep/<condition>_life<lifespan>_seed<seed>.npz)
 
     birth_weights  (generations, agents, 4, 13)  genome each agent was born with
     end_weights    (generations, agents, 4, 13)  agent.weights at the end of its life
@@ -27,7 +27,7 @@ import agent
 import ga
 from shared import ACTIONS, FEATURES, GENOME_SHAPE, LIFESPAN, WORLD_SETTINGS, make_world
 
-RESULTS_DIR = Path('results')
+RESULTS_DIR = Path('results') / 'main_50x200'
 
 # the three conditions differ only in these two switches
 CONDITIONS = {
@@ -37,7 +37,7 @@ CONDITIONS = {
 }
 
 # about 5 min per baldwin run, about 2 h for all 30 runs on one laptop
-# (the first pass at 25 agents x 100 generations is kept in results_100gen/)
+# (the first pass at 25 agents x 100 generations is kept in results/pilot_25x100/)
 DEFAULT_SETTINGS = dict(
     pop_size=50,
     generations=200,
@@ -72,10 +72,10 @@ def make_config(condition, seed, **overrides):
     }
 
 
-def results_path(condition, seed, lifespan=LIFESPAN):
+def results_path(condition, seed, lifespan=LIFESPAN, results_dir=None):
     """Return where one run's results are saved; lifespan sweep runs get _life<N> in the name"""
     life = '' if lifespan == LIFESPAN else f'_life{lifespan}'
-    return RESULTS_DIR / f'{condition}{life}_seed{seed}.npz'
+    return Path(results_dir or RESULTS_DIR) / f'{condition}{life}_seed{seed}.npz'
 
 
 def save_results(path, birth_weights, end_weights, fitness, newborn, world_seeds, config):
@@ -134,7 +134,7 @@ def live_once(genome, learning, config, generation_seed, index):
     return learner, total
 
 
-def run(config):
+def run(config, results_dir=None):
     """Evolve one population for config['generations'] and save the results; return the file path"""
     rng = np.random.default_rng(config['seed'])
     generations, pop_size = config['generations'], config['pop_size']
@@ -170,7 +170,7 @@ def run(config):
         print(f"{config['condition']} seed {config['seed']} gen {g}: "
               f"mean fitness {fitness[g].mean():.2f}, mean newborn {newborn[g].mean():.2f}")
 
-    path = results_path(config['condition'], config['seed'], config['lifespan'])
+    path = results_path(config['condition'], config['seed'], config['lifespan'], results_dir)
     save_results(path, birth_weights, end_weights, fitness, newborn, world_seeds, config)
     return path
 
