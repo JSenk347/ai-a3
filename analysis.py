@@ -731,7 +731,7 @@ def plot_all_traits(runs, summary_rows, out_path, band='sd'):
     plt.close(fig)
 
 
-def make_all_outputs(results_dir, out_dir, main_trait='hazard_avoidance', band='sd', verbose=True):
+def make_all_outputs(results_dir, out_dir, main_trait='wall_avoidance', band='sd', verbose=True):
     """Load results, print the table, and write the csv and every figure that has data"""
     runs = load_condition_runs(results_dir)
     if 'baldwin' not in runs:
@@ -771,7 +771,7 @@ def main():
     parser = argparse.ArgumentParser(description='Trait measures and figures for A3')
     parser.add_argument('--results', default='results/main_50x200', help='folder with the .npz files')
     parser.add_argument('--out', default='figures/main_50x200', help='folder for figures and the csv')
-    parser.add_argument('--main-trait', default='hazard_avoidance', choices=list(TRAITS))
+    parser.add_argument('--main-trait', default='wall_avoidance', choices=list(TRAITS))
     parser.add_argument('--band', default='sd', choices=['sd', 'sem'], help='what the shaded bands show')
     args = parser.parse_args()
     make_all_outputs(args.results, args.out, args.main_trait, args.band)

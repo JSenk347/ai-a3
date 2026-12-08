@@ -50,7 +50,8 @@ work is listed in `contributions.md`.
 | `experiment.py` | Generation loop, conditions, newborn test, and `.npz` file saving/loading |
 | `analysis.py` | Trait measurements, Baldwin classification, CSV summary, and figure plotting |
 | `calibration.py` | World difficulty check and blank-agent lifespan sweep (`lifespan_sweep.png`) |
-| `ga_settings_check.py` |Checking different mutation and tournamnet size settings to check GA performance |
+| `ga_settings_check.py` | Checking different mutation and tournament size settings to check GA performance |
+| `run_jordan.py`, `run_joseph.py`, `run_darren.py`, `run_mussa.py` | Each member's share of the 30 main runs |
 | `run_lifespan.py` | Runs the lifespan sweep experiment |
 | `fake_results.py` | Generates synthetic results files used to test `analysis.py` independently |
 | `test_ga.py` | Standalone test file for `ga.py` using a simple toy fitness problem |
@@ -64,7 +65,7 @@ work is listed in `contributions.md`.
 
 ## Requirements
 
-Install all libraries needed for this projec by running the following command:
+Install all libraries needed for this project by running the following command:
 
 ```bash
 pip install -r requirements.txt
@@ -72,7 +73,36 @@ pip install -r requirements.txt
 
 ## How to run
 
-Run the following command from the repository folder to regenerate the summary table and figures from our saved 50x200 result
+Run these from the repository folder.
+
+Regenerate the summary table and figures from the saved 50x200 results
+(writes to `figures/main_50x200/`):
 
 ```bash
 python analysis.py
+```
+
+Rerun the main experiment from scratch (30 runs, split between the four of us;
+each script skips runs already saved in `results/main_50x200/`):
+
+```bash
+python run_jordan.py
+python run_joseph.py
+python run_darren.py
+python run_mussa.py
+```
+
+Run the lifespan sweep (baldwin at lifespans 100 and 600, 5 seeds each, in parallel)
+and draw `figures/lifespan_sweep/fig3b_lifespan_sweep.png`:
+
+```bash
+python run_lifespan.py
+```
+
+Run the tests:
+
+```bash
+python test_ga.py
+python test_experiment.py
+python test_analysis.py
+```
