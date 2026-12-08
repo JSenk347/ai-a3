@@ -1,9 +1,9 @@
 # COMP 3625 Assignment 3: the Baldwin effect
 
-We used a genetric algorithm to eovlve the starting weights of Q-learning agents in a 5x5 gridworld. The goal for this assignment is to test wether the behaviour that was observed in early generations learned during their lifetime eventually shows up in the later generations via in the genome at birth, that very principle is the Baldwin effect. 
+We used a genetic algorithm to evolve the starting weights of Q-learning agents in a 5x5 gridworld. The goal for this assignment is to test whether the behaviour that was observed in early generations learned during their lifetime eventually shows up in the later generations in the genome at birth, that very principle is the Baldwin effect. 
 
 
-The main results our findings (50 agents, 200 generations, 10 seeds) are saved in
+Our main results (50 agents, 200 generations, 10 seeds) are saved in
 `results/main_50x200/`, and the figures and summary table are in
 `figures/main_50x200/`. The write-up is in `abstract.md` and each group member's
 work is listed in `contributions.md`.
