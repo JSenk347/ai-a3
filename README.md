@@ -68,3 +68,16 @@ Install all libraries needed for this projec by running the following command:
 
 ```bash
 pip install -r requirements.txt
+
+
+## How to run
+
+```
+
+## How to run
+
+Run the following command from the repository folder to regenerate the summary table and figures from our saved 50x200 result
+
+```bash
+
+python analysis.py
